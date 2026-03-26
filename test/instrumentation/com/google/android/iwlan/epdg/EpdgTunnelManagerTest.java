@@ -3561,4 +3561,82 @@ public class EpdgTunnelManagerTest {
         verify(mMockConnectivityDiagnosticsManager, times(1))
                 .unregisterConnectivityDiagnosticsCallback(eq(callback));
     }
+
+    @Test
+    public void testExplicitCloseWhenTunnelConfigIsOverwritten() throws Exception {
+        String testApnName = "ims";
+        int token = mEpdgTunnelManager.incrementAndGetCurrentTokenForApn(testApnName);
+
+        mEpdgTunnelManager.putApnNameToTunnelConfig(
+                testApnName,
+                mMockIkeSession,
+                mMockIwlanTunnelCallback,
+                mMockIpSecTunnelInterface,
+                null /* srcIpv6Addr */,
+                0 /* srcIPv6AddrPrefixLen */,
+                false /* isEmergency */,
+                mEpdgTunnelManager.mEpdgMonitor.getEpdgAddressForNormalSession(),
+                mMockDefaultNetwork);
+
+        IpSecTransform mockIpSecTransformIn = mock(IpSecTransform.class);
+        IpSecTransform mockIpSecTransformOut = mock(IpSecTransform.class);
+
+        EpdgTunnelManager.TmChildSessionCallback childSessionCallback =
+                mEpdgTunnelManager.new TmChildSessionCallback(testApnName, token);
+
+        childSessionCallback.onIpSecTransformCreated(
+                mockIpSecTransformIn, IpSecManager.DIRECTION_IN);
+        childSessionCallback.onIpSecTransformCreated(
+                mockIpSecTransformOut, IpSecManager.DIRECTION_OUT);
+
+        mTestLooper.dispatchAll();
+
+        IkeSession mockIkeSession2 = mock(IkeSession.class);
+        mEpdgTunnelManager.putApnNameToTunnelConfig(
+                testApnName,
+                mockIkeSession2,
+                mMockIwlanTunnelCallback,
+                mMockIpSecTunnelInterface,
+                null /* srcIpv6Addr */,
+                0 /* srcIPv6AddrPrefixLen */,
+                false /* isEmergency */,
+                mEpdgTunnelManager.mEpdgMonitor.getEpdgAddressForNormalSession(),
+                mMockDefaultNetwork);
+
+        verify(mMockIpSecTunnelInterface).close();
+        verify(mMockIkeSession).kill();
+        verify(mockIpSecTransformIn).close();
+        verify(mockIpSecTransformOut).close();
+    }
+
+    @Test
+    public void testExplicitCloseWithNullIface() throws Exception {
+        String testApnName = "ims";
+
+        mEpdgTunnelManager.putApnNameToTunnelConfig(
+                testApnName,
+                mMockIkeSession,
+                mMockIwlanTunnelCallback,
+                null /* ipSecTunnelInterface */,
+                null /* srcIpv6Addr */,
+                0 /* srcIPv6AddrPrefixLen */,
+                false /* isEmergency */,
+                mEpdgTunnelManager.mEpdgMonitor.getEpdgAddressForNormalSession(),
+                mMockDefaultNetwork);
+
+        IkeSession mockIkeSession2 = mock(IkeSession.class);
+        mEpdgTunnelManager.putApnNameToTunnelConfig(
+                testApnName,
+                mockIkeSession2,
+                mMockIwlanTunnelCallback,
+                mMockIpSecTunnelInterface,
+                null /* srcIpv6Addr */,
+                0 /* srcIPv6AddrPrefixLen */,
+                false /* isEmergency */,
+                mEpdgTunnelManager.mEpdgMonitor.getEpdgAddressForNormalSession(),
+                mMockDefaultNetwork);
+
+        verify(mMockIkeSession).kill();
+        verify(mMockIpSecTunnelInterface, never()).close();
+    }
 }

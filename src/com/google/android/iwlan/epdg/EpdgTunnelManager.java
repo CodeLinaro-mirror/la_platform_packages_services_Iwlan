@@ -190,7 +190,9 @@ public class EpdgTunnelManager {
     private final EpdgSelector mEpdgSelector;
 
     private final Map<String, TunnelConfig> mApnNameToTunnelConfig = new ConcurrentHashMap<>();
-    private final Map<String, IpsecTransformData> mApnNameToIpsecTransform =
+    private final Map<String, IpsecTransformData> mApnNameToIpsecTransformIn =
+            new ConcurrentHashMap<>();
+    private final Map<String, IpsecTransformData> mApnNameToIpsecTransformOut =
             new ConcurrentHashMap<>();
     private final Map<String, Integer> mApnNameToCurrentToken = new ConcurrentHashMap<>();
 
@@ -840,6 +842,24 @@ public class EpdgTunnelManager {
         sLastUnderlyingNetworkValidationMs = 0;
     }
 
+    private void cleanupTunnelResourcesForApn(String apnName, TunnelConfig config) {
+        if (config != null) {
+            config.getIkeSession().kill();
+            if (config.getIface() != null) {
+                config.getIface().close();
+            }
+        }
+
+        closeTransform(mApnNameToIpsecTransformIn.remove(apnName));
+        closeTransform(mApnNameToIpsecTransformOut.remove(apnName));
+    }
+
+    private void closeTransform(IpsecTransformData transformData) {
+        if (transformData != null && transformData.getTransform() != null) {
+            transformData.getTransform().close();
+        }
+    }
+
     private void reset() {
         if (mHandler != null) {
             mHandler.getLooper().quit();
@@ -848,19 +868,16 @@ public class EpdgTunnelManager {
 
         mApnNameToTunnelConfig.forEach(
                 (apn, config) -> {
-                    config.getIkeSession().kill();
-                    IpSecManager.IpSecTunnelInterface iface = config.getIface();
-                    if (iface != null) {
-                        iface.close();
-                    }
-                    IpsecTransformData transformData = mApnNameToIpsecTransform.get(apn);
-                    if (transformData != null) {
-                        transformData.getTransform().close();
-                        mApnNameToIpsecTransform.remove(apn);
-                    }
+                    cleanupTunnelResourcesForApn(apn, config);
                 });
 
         mApnNameToTunnelConfig.clear();
+
+        mApnNameToIpsecTransformIn.values().forEach(this::closeTransform);
+        mApnNameToIpsecTransformIn.clear();
+
+        mApnNameToIpsecTransformOut.values().forEach(this::closeTransform);
+        mApnNameToIpsecTransformOut.clear();
     }
 
     public static void deinit() {
@@ -1955,7 +1972,11 @@ public class EpdgTunnelManager {
                         closeIkeSession(
                                 apnName, new IwlanError(IwlanError.TUNNEL_TRANSFORM_FAILED));
                     }
-                    mApnNameToIpsecTransform.put(apnName, transformData);
+                    (transformData.getDirection() == IpSecManager.DIRECTION_IN
+                                    ? mApnNameToIpsecTransformIn
+                                    : mApnNameToIpsecTransformOut)
+                            .put(apnName, transformData);
+
                     if (tunnelConfig.getIkeSessionState()
                             == IkeSessionState.IKE_MOBILITY_IN_PROGRESS) {
                         tunnelConfig.setIkeSessionState(IkeSessionState.CHILD_SESSION_OPENED);
@@ -1963,9 +1984,11 @@ public class EpdgTunnelManager {
                 }
                 case EVENT_IPSEC_TRANSFORM_DELETED -> {
                     IpsecTransformData transformData = (IpsecTransformData) msg.obj;
-                    IpSecTransform transform = transformData.getTransform();
-                    transform.close();
-                    mApnNameToIpsecTransform.remove(transformData.getApnName());
+                    closeTransform(transformData);
+                    (transformData.getDirection() == IpSecManager.DIRECTION_IN
+                                    ? mApnNameToIpsecTransformIn
+                                    : mApnNameToIpsecTransformOut)
+                            .remove(transformData.getApnName());
                 }
                 case EVENT_CHILD_SESSION_CLOSED -> {
                     SessionClosedData sessionClosedData = (SessionClosedData) msg.obj;
@@ -2602,17 +2625,20 @@ public class EpdgTunnelManager {
             boolean isEmergency,
             InetAddress epdgAddress,
             Network underlyingNetwork) {
-        mApnNameToTunnelConfig.put(
-                apnName,
-                new TunnelConfig(
-                        ikeSession,
-                        tunnelCallback,
-                        iface,
-                        srcIpv6Addr,
-                        srcIPv6AddrPrefixLen,
-                        isEmergency,
-                        epdgAddress,
-                        underlyingNetwork));
+        TunnelConfig oldConfig =
+                mApnNameToTunnelConfig.put(
+                        apnName,
+                        new TunnelConfig(
+                                ikeSession,
+                                tunnelCallback,
+                                iface,
+                                srcIpv6Addr,
+                                srcIPv6AddrPrefixLen,
+                                isEmergency,
+                                epdgAddress,
+                                underlyingNetwork));
+        cleanupTunnelResourcesForApn(apnName, oldConfig);
+
         Log.d(TAG, "Added APN: " + apnName + " to TunnelConfig");
     }
 
