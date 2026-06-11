@@ -3,12 +3,12 @@ package {
     default_applicable_licenses: ["Android-Apache-2.0"],
 }
 
-genrule {
-    name: "statslog-Iwlan-java-gen",
-    tools: ["stats-log-api-gen"],
-    cmd: "$(location stats-log-api-gen) --java $(out) --module iwlan --javaPackage com.google.android.iwlan" +
-        " --javaClass IwlanStatsLog",
-    out: ["com/google/android/iwlan/IwlanStatsLog.java"],
+java_stats_log_library {
+    name: "statslog-Iwlan",
+    module_name: "iwlan",
+    package_name: "com.google.android.iwlan",
+    class_name: "IwlanStatsLog",
+    sdk_version: "system_current",
 }
 
 android_app {
@@ -17,11 +17,11 @@ android_app {
     srcs: [
         "src/**/*.java",
         "src/**/I*.aidl",
-        ":statslog-Iwlan-java-gen",
     ],
     static_libs: [
         "android-support-annotations",
         "iwlan_telephony_flags_lib",
+        "statslog-Iwlan",
     ],
 
     libs: [
@@ -83,7 +83,6 @@ android_test {
     srcs: [
         "src/**/*.java",
         "test/instrumentation/**/*.java",
-        ":statslog-Iwlan-java-gen",
     ],
 
     platform_apis: true,
@@ -125,6 +124,7 @@ android_test {
         "flag-junit",
         "StatsdTestUtils",
         "statsdprotolite",
+        "statslog-Iwlan",
     ],
 
     jni_libs: [
@@ -140,7 +140,6 @@ android_robolectric_test {
     srcs: [
         "src/**/*.java",
         "test/robolectric/**/*.java",
-        ":statslog-Iwlan-java-gen",
     ],
     test_suites: [
         "automotive-general-tests",
@@ -162,6 +161,7 @@ android_robolectric_test {
         "flag-junit",
         "StatsdTestUtils",
         "statsdprotolite",
+        "statslog-Iwlan",
     ],
     libs: [
         "android.net.ipsec.ike.stubs.system",
