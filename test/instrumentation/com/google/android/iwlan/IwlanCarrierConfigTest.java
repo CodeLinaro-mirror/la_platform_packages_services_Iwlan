@@ -332,6 +332,14 @@ public class IwlanCarrierConfigTest {
         assertEquals(IwlanCarrierConfig.DEFAULT_HANDOVER_TO_WWAN_RELEASE_DELAY_SECOND_INT, result);
     }
 
+    @Test
+    public void testGetDefaultConfig_DeriveNaiFromImsi() {
+        boolean result =
+                IwlanCarrierConfig.getDefaultConfigBoolean(
+                        IwlanCarrierConfig.KEY_DERIVE_NAI_FROM_IMSI_BOOL);
+        assertEquals(IwlanCarrierConfig.DEFAULT_DERIVE_NAI_FROM_IMSI_BOOL, result);
+    }
+
     @Test(expected = IllegalArgumentException.class)
     public void testGetDefaultConfig_KeyNotFound() {
         IwlanCarrierConfig.getDefaultConfigInt(KEY_NON_EXISTING);

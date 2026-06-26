@@ -297,6 +297,8 @@ public class EpdgTunnelManagerTest {
                 .thenReturn(mMockSubscriptionInfo);
         when(mMockSubscriptionInfo.getSubscriptionId()).thenReturn(DEFAULT_SUB_ID);
         when(mMockSubscriptionInfo.getMncString()).thenReturn("344");
+        when(mMockSubscriptionInfo.getMccString()).thenReturn("311");
+        when(mMockTelephonyManager.getSubscriberId()).thenReturn("311344123456789");
 
         when(mMockLinkProperties.isReachable(any())).thenReturn(true);
         mEpdgTunnelManager.updateNetwork(mMockDefaultNetwork, mMockLinkProperties);

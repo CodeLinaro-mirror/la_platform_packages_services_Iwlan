@@ -54,29 +54,52 @@ public class IwlanHelper {
             return new String(nextReauthId, StandardCharsets.UTF_8);
         }
 
-        StringBuilder naiBuilder = new StringBuilder();
-        TelephonyManager tm = context.getSystemService(TelephonyManager.class);
-        SubscriptionInfo subInfo = null;
-        tm = tm.createForSubscriptionId(getSubId(context, slotId));
-
+        SubscriptionInfo subInfo;
         try {
             subInfo = getSubInfo(context, slotId);
         } catch (IllegalStateException e) {
+            Log.e(TAG, "getNai: " + e.getMessage());
             return null;
         }
 
+        TelephonyManager tm = context.getSystemService(TelephonyManager.class);
+        if (tm == null) {
+            Log.e(TAG, "getNai: TelephonyManager is null");
+            return null;
+        }
+
+        tm = tm.createForSubscriptionId(subInfo.getSubscriptionId());
+        String imsi = tm.getSubscriberId();
+        if (imsi == null) {
+            Log.e(TAG, "getNai: IMSI is null");
+            return null;
+        }
+
+        String mcc = subInfo.getMccString();
         String mnc = subInfo.getMncString();
-        mnc = (mnc.length() == 2) ? '0' + mnc : mnc;
 
-        naiBuilder.append('0').append(tm.getSubscriberId()).append('@');
+        if (IwlanCarrierConfig.getConfigBoolean(
+                context, slotId, IwlanCarrierConfig.KEY_DERIVE_NAI_FROM_IMSI_BOOL)) {
+            // Overwrite MCC and MNC from IMSI if possible.
+            // During carrier migration, SubInfo may contain stale MCC/MNC.
+            if (!TextUtils.isEmpty(mcc)
+                    && !TextUtils.isEmpty(mnc)
+                    && imsi.length() >= 3 + mnc.length()) {
+                mcc = imsi.substring(0, 3);
+                mnc = imsi.substring(3, 3 + mnc.length());
+            }
+        }
 
-        return naiBuilder
-                .append("nai.epc.mnc")
-                .append(mnc)
-                .append(".mcc")
-                .append(subInfo.getMccString())
-                .append(".3gppnetwork.org")
-                .toString();
+        if (TextUtils.isEmpty(mcc) || TextUtils.isEmpty(mnc)) {
+            Log.e(TAG, "getNai: MCC or MNC is null or empty");
+            return null;
+        }
+
+        if (mnc.length() == 2) {
+            mnc = "0" + mnc;
+        }
+
+        return "0" + imsi + "@nai.epc.mnc" + mnc + ".mcc" + mcc + ".3gppnetwork.org";
     }
 
     public static int getSubId(Context context, int slotId) {
@@ -210,7 +233,7 @@ public class IwlanHelper {
         }
 
         ImsManager imsManager = context.getSystemService(ImsManager.class);
-        if (imsManager != null) {
+        if (imsManager == null) {
             return false;
         }
 

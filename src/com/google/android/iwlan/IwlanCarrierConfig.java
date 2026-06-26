@@ -182,6 +182,18 @@ public class IwlanCarrierConfig {
             PREFIX + "key_error_policy_config_string";
 
     /**
+     * A boolean key indicating whether to use the IMSI to derive the NAI (Network Access
+     * Identifier) instead of using the MCC and MNC obtained from the subscription info
+     * (telephony framework).
+     *
+     * <p>When set to {@code true}, IWLAN will extract the MCC and MNC directly from the IMSI
+     * to construct the NAI. This is useful in carrier migration scenarios where the
+     * subscription info might report outdated MCC/MNC values, leading to NAI mismatches and
+     * tunnel setup failures.
+     */
+    public static final String KEY_DERIVE_NAI_FROM_IMSI_BOOL = PREFIX + "derive_nai_from_imsi_bool";
+
+    /**
      * Default delay in seconds for releasing the IWLAN connection after a WWAN handover. This is
      * the default value for {@link #KEY_HANDOVER_TO_WWAN_RELEASE_DELAY_SECOND_INT}.
      */
@@ -211,6 +223,9 @@ public class IwlanCarrierConfig {
 
     /** This is the default value for {@link #KEY_IKE_SA_TRANSFORMS_REORDER_BOOL}. */
     public static final boolean DEFAULT_IKE_SA_TRANSFORMS_REORDER_BOOL = false;
+
+    /** This is the default value for {@link #KEY_DERIVE_NAI_FROM_IMSI_BOOL}. */
+    public static final boolean DEFAULT_DERIVE_NAI_FROM_IMSI_BOOL = false;
 
     /**
      * The default value of which events should trigger IWLAN underlying network validation. This is
@@ -284,6 +299,7 @@ public class IwlanCarrierConfig {
                 KEY_IKE_DEVICE_IDENTITY_SUPPORTED_BOOL, DEFAULT_IKE_DEVICE_IDENTITY_SUPPORTED_BOOL);
         bundle.putBoolean(
                 KEY_IKE_SA_TRANSFORMS_REORDER_BOOL, DEFAULT_IKE_SA_TRANSFORMS_REORDER_BOOL);
+        bundle.putBoolean(KEY_DERIVE_NAI_FROM_IMSI_BOOL, DEFAULT_DERIVE_NAI_FROM_IMSI_BOOL);
         bundle.putIntArray(
                 KEY_UNDERLYING_NETWORK_VALIDATION_EVENTS_INT_ARRAY,
                 DEFAULT_UNDERLYING_NETWORK_VALIDATION_EVENTS_INT_ARRAY);
