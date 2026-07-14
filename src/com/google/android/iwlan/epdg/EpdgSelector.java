@@ -778,6 +778,32 @@ public class EpdgSelector {
         return domainNameToIpAddr;
     }
 
+    private List<InetAddress> selectFqdnIpListOnCongestion(
+            Map<String, List<InetAddress>> plmnDomainNamesToIpAddress,
+            List<InetAddress> defaultIpList) {
+        if (plmnDomainNamesToIpAddress == null) {
+            return defaultIpList;
+        }
+        List<String> validFqdns =
+                plmnDomainNamesToIpAddress.entrySet().stream()
+                        .filter(entry -> !entry.getValue().isEmpty())
+                        .map(Map.Entry::getKey)
+                        .toList();
+        int numFqdns = validFqdns.size();
+        int index = mErrorPolicyManager.getCurrentFqdnIndex(numFqdns);
+        if (index >= 0 && index < numFqdns) {
+            return plmnDomainNamesToIpAddress.get(validFqdns.get(index));
+        } else {
+            Log.w(
+                    TAG,
+                    "CONGESTION error handling - invalid index: "
+                            + index
+                            + " number of PLMN FQDNs: "
+                            + numFqdns);
+        }
+        return defaultIpList;
+    }
+
     private void resolveByTaiBasedFqdn(
             int filter, List<InetAddress> validIpList, boolean isEmergency, Network network) {
         Log.d(TAG, "CELLULAR_LOC Method");
@@ -1309,23 +1335,9 @@ public class EpdgSelector {
                     if (selectorCallback != null) {
                         if (mErrorPolicyManager.getMostRecentDataFailCause()
                                 == DataFailCause.IWLAN_CONGESTION) {
-                            Objects.requireNonNull(plmnDomainNamesToIpAddress)
-                                    .values()
-                                    .removeIf(List::isEmpty);
-
-                            int numFqdns = plmnDomainNamesToIpAddress.size();
-                            int index = mErrorPolicyManager.getCurrentFqdnIndex(numFqdns);
-                            if (index >= 0 && index < numFqdns) {
-                                Object[] keys = plmnDomainNamesToIpAddress.keySet().toArray();
-                                validIpList = plmnDomainNamesToIpAddress.get((String) keys[index]);
-                            } else {
-                                Log.w(
-                                        TAG,
-                                        "CONGESTION error handling- invalid index: "
-                                                + index
-                                                + " number of PLMN FQDNs: "
-                                                + numFqdns);
-                            }
+                            validIpList =
+                                    selectFqdnIpListOnCongestion(
+                                            plmnDomainNamesToIpAddress, validIpList);
                         }
 
                         if (!validIpList.isEmpty()) {

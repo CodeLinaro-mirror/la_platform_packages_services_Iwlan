@@ -1019,7 +1019,102 @@ public class EpdgSelectorTest {
         mFakeDns.setAnswer(expectedFqdnFromEHplmn, new String[] {TEST_IPV4_ADDRESS_1}, TYPE_A);
         mFakeDns.setAnswer(expectedFqdnFromConfig, new String[] {TEST_IPV4_ADDRESS_2}, TYPE_A);
 
-        var expectedAddresses = List.of(InetAddress.getAllByName(TEST_IPV4_ADDRESS_1));
+        var expectedAddresses = getInetAddresses(TEST_IPV4_ADDRESS_1);
+        var actualAddresses =
+                getValidatedServerListWithIpPreference(
+                        EpdgSelector.PROTO_FILTER_IPV4,
+                        EpdgSelector.SYSTEM_PREFERRED,
+                        /* isEmergency= */ false);
+        assertEquals(expectedAddresses, actualAddresses);
+    }
+
+    @Test
+    public void testGetValidatedServerList_congestionPlmnNull_returnsStaticAddresses()
+            throws Exception {
+        when(DnsResolver.getInstance()).thenReturn(mMockDnsResolver);
+
+        when(mMockErrorPolicyManager.getMostRecentDataFailCause())
+                .thenReturn(DataFailCause.IWLAN_CONGESTION);
+
+        final String testStaticAddress = "epdg.epc.mnc120.mcc300.pub.3gppnetwork.org";
+
+        mFakeDns.setAnswer(testStaticAddress, new String[] {TEST_IPV4_ADDRESS_1}, TYPE_A);
+
+        IwlanCarrierConfig.putTestConfigIntArray(
+                CarrierConfigManager.Iwlan.KEY_EPDG_ADDRESS_PRIORITY_INT_ARRAY,
+                new int[] {CarrierConfigManager.Iwlan.EPDG_ADDRESS_STATIC});
+        IwlanCarrierConfig.putTestConfigString(
+                CarrierConfigManager.Iwlan.KEY_EPDG_STATIC_ADDRESS_STRING, testStaticAddress);
+
+        var expectedAddresses = getInetAddresses(TEST_IPV4_ADDRESS_1);
+        var actualAddresses =
+                getValidatedServerListWithIpPreference(
+                        EpdgSelector.PROTO_FILTER_IPV4,
+                        EpdgSelector.SYSTEM_PREFERRED,
+                        /* isEmergency= */ false);
+        assertEquals(expectedAddresses, actualAddresses);
+    }
+
+    @Test
+    public void testGetValidatedServerList_congestionInvalidIndex_returnsAllAddresses()
+            throws Exception {
+        when(DnsResolver.getInstance()).thenReturn(mMockDnsResolver);
+
+        when(mMockErrorPolicyManager.getMostRecentDataFailCause())
+                .thenReturn(DataFailCause.IWLAN_CONGESTION);
+        when(mMockErrorPolicyManager.getCurrentFqdnIndex(anyInt())).thenReturn(-1);
+
+        String expectedFqdnFromHplmn = "epdg.epc.mnc120.mcc311.pub.3gppnetwork.org";
+        String expectedFqdnFromEHplmn = "epdg.epc.mnc120.mcc300.pub.3gppnetwork.org";
+
+        IwlanCarrierConfig.putTestConfigIntArray(
+                CarrierConfigManager.Iwlan.KEY_EPDG_ADDRESS_PRIORITY_INT_ARRAY,
+                new int[] {CarrierConfigManager.Iwlan.EPDG_ADDRESS_PLMN});
+        IwlanCarrierConfig.putTestConfigIntArray(
+                CarrierConfigManager.Iwlan.KEY_EPDG_PLMN_PRIORITY_INT_ARRAY,
+                new int[] {
+                    CarrierConfigManager.Iwlan.EPDG_PLMN_HPLMN,
+                    CarrierConfigManager.Iwlan.EPDG_PLMN_EHPLMN_ALL
+                });
+
+        mFakeDns.setAnswer(expectedFqdnFromHplmn, new String[] {TEST_IPV4_ADDRESS_2}, TYPE_A);
+        mFakeDns.setAnswer(expectedFqdnFromEHplmn, new String[] {TEST_IPV4_ADDRESS_1}, TYPE_A);
+
+        var expectedAddresses = getInetAddresses(TEST_IPV4_ADDRESS_2, TEST_IPV4_ADDRESS_1);
+        var actualAddresses =
+                getValidatedServerListWithIpPreference(
+                        EpdgSelector.PROTO_FILTER_IPV4,
+                        EpdgSelector.SYSTEM_PREFERRED,
+                        /* isEmergency= */ false);
+        assertEquals(expectedAddresses, actualAddresses);
+    }
+
+    @Test
+    public void testGetValidatedServerList_congestionAlternativeIndex_returnsAddress()
+            throws Exception {
+        when(DnsResolver.getInstance()).thenReturn(mMockDnsResolver);
+
+        when(mMockErrorPolicyManager.getMostRecentDataFailCause())
+                .thenReturn(DataFailCause.IWLAN_CONGESTION);
+        when(mMockErrorPolicyManager.getCurrentFqdnIndex(anyInt())).thenReturn(1);
+
+        String expectedFqdnFromHplmn = "epdg.epc.mnc120.mcc311.pub.3gppnetwork.org";
+        String expectedFqdnFromEHplmn = "epdg.epc.mnc120.mcc300.pub.3gppnetwork.org";
+
+        IwlanCarrierConfig.putTestConfigIntArray(
+                CarrierConfigManager.Iwlan.KEY_EPDG_ADDRESS_PRIORITY_INT_ARRAY,
+                new int[] {CarrierConfigManager.Iwlan.EPDG_ADDRESS_PLMN});
+        IwlanCarrierConfig.putTestConfigIntArray(
+                CarrierConfigManager.Iwlan.KEY_EPDG_PLMN_PRIORITY_INT_ARRAY,
+                new int[] {
+                    CarrierConfigManager.Iwlan.EPDG_PLMN_HPLMN,
+                    CarrierConfigManager.Iwlan.EPDG_PLMN_EHPLMN_ALL
+                });
+
+        mFakeDns.setAnswer(expectedFqdnFromHplmn, new String[] {TEST_IPV4_ADDRESS_2}, TYPE_A);
+        mFakeDns.setAnswer(expectedFqdnFromEHplmn, new String[] {TEST_IPV4_ADDRESS_1}, TYPE_A);
+
+        var expectedAddresses = getInetAddresses(TEST_IPV4_ADDRESS_1);
         var actualAddresses =
                 getValidatedServerListWithIpPreference(
                         EpdgSelector.PROTO_FILTER_IPV4,
