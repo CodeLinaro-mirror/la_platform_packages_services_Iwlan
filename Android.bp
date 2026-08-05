@@ -29,7 +29,6 @@ android_app {
         "androidx.annotation_annotation",
         "auto_value_annotations",
         "framework-annotations-lib",
-        "modules-utils-handlerexecutor",
     ],
 
     errorprone: {
@@ -155,7 +154,6 @@ android_robolectric_test {
         "android.net.ipsec.ike.stubs.system",
         "auto_value_annotations",
         "framework-annotations-lib",
-        "modules-utils-handlerexecutor",
         "android-support-annotations",
         "platform-test-annotations",
         "flag-junit",
@@ -167,7 +165,6 @@ android_robolectric_test {
         "android.net.ipsec.ike.stubs.system",
         "auto_value_annotations",
         "framework-annotations-lib",
-        "modules-utils-handlerexecutor",
     ],
     instrumentation_for: "Iwlan",
 }
