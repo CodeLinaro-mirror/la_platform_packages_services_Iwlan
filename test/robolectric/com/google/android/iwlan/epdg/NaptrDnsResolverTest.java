@@ -1,0 +1,239 @@
+/*
+ * Copyright 2026 The Android Open Source Project
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *      http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+package com.google.android.iwlan.epdg;
+
+import static com.google.android.iwlan.epdg.NaptrDnsResolver.QUERY_TYPE_NAPTR;
+import static com.google.android.iwlan.epdg.NaptrDnsResolver.TYPE_SRV;
+
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertNotNull;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.mockStatic;
+
+import android.net.DnsResolver;
+import android.net.Network;
+import android.support.annotation.NonNull;
+import android.support.annotation.Nullable;
+import android.util.Log;
+
+import com.google.android.iwlan.epdg.NaptrDnsResolver.NaptrTarget;
+
+import org.junit.After;
+import org.junit.Before;
+import org.junit.Test;
+import org.junit.runner.RunWith;
+import org.mockito.ArgumentMatchers;
+import org.mockito.Mock;
+import org.mockito.MockedStatic;
+import org.mockito.MockitoAnnotations;
+import org.robolectric.RobolectricTestRunner;
+
+import java.net.UnknownHostException;
+import java.util.List;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionException;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.Executor;
+import java.util.concurrent.Executors;
+
+/**
+ * Robolectric unit test suite for {@link NaptrDnsResolver} verifying exception handling and
+ * unsigned field size parsing logic.
+ */
+@RunWith(RobolectricTestRunner.class)
+public class NaptrDnsResolverTest {
+    private static final String TAG = "NaptrDnsResolverTest";
+
+    private static final String TEST_DOMAIN_NAME = "columbia.edu";
+    private static final String TEST_DOMAIN_NAME_U_RECORD = "columbia.urecord.edu";
+
+    private static final byte[] TEST_DOMAIN_NAME_NAPTR_RESPONSE = {
+        -15, 85, -127, -128, 0, 1, 0, 1, 0, 0, 0, 0, 8, 99, 111, 108, 117, 109, 98, 105, 97, 3, 101,
+        100, 117, 0, 0, 35, 0, 1, -64, 12, 0, 35, 0, 1, 0, 0, 11, -88, 0, 39, 0, 1, 0, 0, 1, 115, 7,
+        83, 73, 80, 43, 68, 50, 85, 0, 4, 95, 115, 105, 112, 4, 95, 117, 100, 112, 8, 99, 111, 108,
+        117, 109, 98, 105, 97, 3, 101, 100, 117, 0
+    };
+
+    private static final byte[] TEST_DOMAIN_NAME_U_RECORD_NAPTR_RESPONSE = {
+        -15, 85, -127, -128, 0, 1, 0, 1, 0, 0, 0, 0, 8, 99, 111, 108, 117, 109, 98, 105, 97, 3, 101,
+        100, 117, 0, 0, 35, 0, 1, -64, 12, 0, 35, 0, 1, 0, 0, 11, -88, 0, 39, 0, 1, 0, 0, 1, 117, 7,
+        83, 73, 80, 43, 68, 50, 85, 0, 4, 95, 115, 105, 112, 4, 95, 117, 100, 112, 8, 99, 111, 108,
+        117, 109, 98, 105, 97, 3, 101, 100, 117, 0
+    };
+
+    @Mock private Network mMockNetwork;
+    @Mock private DnsResolver mMockDnsResolver;
+
+    private MockedStatic<DnsResolver> mMockDnsResolverStatic;
+    private CompletableFuture<List<NaptrTarget>> mNaptrDnsResult;
+    private DnsResolver.Callback<List<NaptrTarget>> mNaptrDnsCb;
+
+    public NaptrDnsResolverTest() {
+        mNaptrDnsResult = new CompletableFuture<>();
+        mNaptrDnsCb =
+                new DnsResolver.Callback<List<NaptrTarget>>() {
+                    @Override
+                    public void onAnswer(@NonNull final List<NaptrTarget> answer, final int rcode) {
+                        if (rcode == 0 && answer.size() != 0) {
+                            mNaptrDnsResult.complete(answer);
+                        } else {
+                            mNaptrDnsResult.completeExceptionally(new UnknownHostException());
+                        }
+                    }
+
+                    @Override
+                    public void onError(@Nullable final DnsResolver.DnsException error) {
+                        mNaptrDnsResult.completeExceptionally(error);
+                    }
+                };
+    }
+
+    @Before
+    public void setUp() throws Exception {
+        MockitoAnnotations.initMocks(this);
+        mMockDnsResolverStatic = mockStatic(DnsResolver.class);
+        mMockDnsResolverStatic.when(DnsResolver::getInstance).thenReturn(mMockDnsResolver);
+    }
+
+    @After
+    public void cleanUp() throws Exception {
+        if (mMockDnsResolverStatic != null) {
+            mMockDnsResolverStatic.close();
+        }
+    }
+
+    @Test
+    public void testQuery_validHostName_returnsNaptrResponse()
+            throws ExecutionException, InterruptedException {
+        doAnswer(
+                        invocation -> {
+                            final Executor executor = invocation.getArgument(5);
+                            final DnsResolver.Callback<byte[]> callback = invocation.getArgument(7);
+                            executor.execute(
+                                    () -> callback.onAnswer(TEST_DOMAIN_NAME_NAPTR_RESPONSE, 0));
+                            return null;
+                        })
+                .when(mMockDnsResolver)
+                .rawQuery(
+                        any(),
+                        ArgumentMatchers.eq(TEST_DOMAIN_NAME),
+                        ArgumentMatchers.eq(DnsResolver.CLASS_IN),
+                        ArgumentMatchers.eq(QUERY_TYPE_NAPTR),
+                        anyInt(),
+                        any(),
+                        any(),
+                        any());
+
+        NaptrDnsResolver.query(
+                mMockNetwork,
+                TEST_DOMAIN_NAME,
+                Executors.newSingleThreadExecutor(),
+                null,
+                mNaptrDnsCb);
+        List<NaptrTarget> records = mNaptrDnsResult.join();
+        assertEquals(1, records.size());
+
+        NaptrTarget record = records.get(0);
+        assertEquals("_sip._udp.columbia.edu", record.mName);
+        assertEquals(TYPE_SRV, record.mType);
+    }
+
+    @Test
+    public void testQuery_unexpectedFlag_handledByOnError()
+            throws ExecutionException, InterruptedException {
+        doAnswer(
+                        invocation -> {
+                            final Executor executor = invocation.getArgument(5);
+                            final DnsResolver.Callback<byte[]> callback = invocation.getArgument(7);
+                            executor.execute(
+                                    () ->
+                                            callback.onAnswer(
+                                                    TEST_DOMAIN_NAME_U_RECORD_NAPTR_RESPONSE, 0));
+                            return null;
+                        })
+                .when(mMockDnsResolver)
+                .rawQuery(
+                        any(),
+                        ArgumentMatchers.eq(TEST_DOMAIN_NAME_U_RECORD),
+                        ArgumentMatchers.eq(DnsResolver.CLASS_IN),
+                        ArgumentMatchers.eq(QUERY_TYPE_NAPTR),
+                        anyInt(),
+                        any(),
+                        any(),
+                        any());
+
+        NaptrDnsResolver.query(
+                mMockNetwork,
+                TEST_DOMAIN_NAME_U_RECORD,
+                Executors.newSingleThreadExecutor(),
+                null,
+                mNaptrDnsCb);
+
+        DnsResolver.DnsException exception = null;
+        try {
+            mNaptrDnsResult.join();
+        } catch (CompletionException e) {
+            exception = (DnsResolver.DnsException) e.getCause();
+            Log.d(TAG, e.getMessage() + e.getCause());
+        }
+        assertNotNull("Exception wasn't thrown!", exception);
+        assertEquals(DnsResolver.ERROR_PARSE, exception.code);
+    }
+
+    @Test
+    public void testParseNextField_negativeByteFieldLength_handledByOnError()
+            throws ExecutionException, InterruptedException {
+        byte[] malformedResponse = TEST_DOMAIN_NAME_NAPTR_RESPONSE.clone();
+        malformedResponse[46] = (byte) 0x80;
+
+        doAnswer(
+                        invocation -> {
+                            final Executor executor = invocation.getArgument(5);
+                            final DnsResolver.Callback<byte[]> callback = invocation.getArgument(7);
+                            executor.execute(() -> callback.onAnswer(malformedResponse, 0));
+                            return null;
+                        })
+                .when(mMockDnsResolver)
+                .rawQuery(
+                        any(),
+                        ArgumentMatchers.eq(TEST_DOMAIN_NAME),
+                        ArgumentMatchers.eq(DnsResolver.CLASS_IN),
+                        ArgumentMatchers.eq(QUERY_TYPE_NAPTR),
+                        anyInt(),
+                        any(),
+                        any(),
+                        any());
+
+        NaptrDnsResolver.query(
+                mMockNetwork,
+                TEST_DOMAIN_NAME,
+                Executors.newSingleThreadExecutor(),
+                null,
+                mNaptrDnsCb);
+
+        DnsResolver.DnsException exception = null;
+        try {
+            mNaptrDnsResult.join();
+        } catch (CompletionException e) {
+            exception = (DnsResolver.DnsException) e.getCause();
+        }
+        assertNotNull("Exception wasn't thrown!", exception);
+        assertEquals(DnsResolver.ERROR_PARSE, exception.code);
+    }
+}
