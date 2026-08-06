@@ -112,7 +112,7 @@ final class NaptrDnsResolver {
             private static final int MAXNAMESIZE = 255;
 
             private String parseNextField(ByteBuffer buf) throws BufferUnderflowException {
-                final short size = buf.get();
+                final int size = Byte.toUnsignedInt(buf.get());
                 // size can also be 0, for instance for the 'regex' field.
                 final byte[] field = new byte[size];
                 buf.get(field, 0, size);
@@ -256,6 +256,10 @@ final class NaptrDnsResolver {
                 Log.e(TAG, "ParseException", pe);
                 mUserExecutor.execute(
                         () -> mUserCallback.onError(new DnsException(DnsResolver.ERROR_PARSE, pe)));
+            } catch (ParseException e) {
+                Log.e(TAG, "ParseException", e);
+                mUserExecutor.execute(
+                        () -> mUserCallback.onError(new DnsException(DnsResolver.ERROR_PARSE, e)));
             }
         }
 
