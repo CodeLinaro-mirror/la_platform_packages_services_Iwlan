@@ -330,6 +330,10 @@ final class SrvDnsResolver {
                 Log.e(TAG, "ParseException", pe);
                 mUserExecutor.execute(
                         () -> mUserCallback.onError(new DnsException(DnsResolver.ERROR_PARSE, pe)));
+            } catch (ParseException e) {
+                Log.e(TAG, "ParseException", e);
+                mUserExecutor.execute(
+                        () -> mUserCallback.onError(new DnsException(DnsResolver.ERROR_PARSE, e)));
             } catch (DnsException e) {
                 mUserExecutor.execute(() -> mUserCallback.onError(e));
             }
