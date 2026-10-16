@@ -95,6 +95,7 @@ import java.net.Inet4Address;
 import java.net.Inet6Address;
 import java.net.InetAddress;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.concurrent.Executor;
 
@@ -2475,5 +2476,40 @@ public class EpdgTunnelManagerTest {
         mEpdgTunnelManager.updateNetwork(newNetwork, mMockLinkProperties);
         mTestLooper.dispatchAll();
         verify(mMockIkeSession, times(1)).setNetwork(eq(newNetwork));
+    }
+
+    @Test
+    public void testProcessIke3gppData_exception_handled() throws Exception {
+        String apnName = "ims";
+        IkeSessionArgumentCaptors captors =
+                verifyBringUpTunnelWithDnsQuery(apnName, mMockIkeSession);
+
+        Ike3gppData badPayload = mock(Ike3gppData.class);
+        doReturn(Ike3gppData.DATA_TYPE_NOTIFY_N1_MODE_INFORMATION).when(badPayload).getDataType();
+
+        List<Ike3gppData> payloads = Arrays.asList(badPayload);
+
+        IkeSessionParams ikeSessionParams = captors.mIkeSessionParamsCaptor.getValue();
+        Ike3gppExtension.Ike3gppDataListener ike3gppCallback =
+                ikeSessionParams.getIke3gppExtension().getIke3gppDataListener();
+        ike3gppCallback.onIke3gppDataReceived(payloads);
+        mTestLooper.dispatchAll();
+
+        verifyTunnelOnOpened(apnName, captors.mChildSessionCallbackCaptor.getValue());
+    }
+
+    @Test
+    public void testProcessIke3gppData_nullTunnelConfig_ignored() throws Exception {
+        String apnName = "ims";
+
+        Ike3gppData mockPayload = mock(Ike3gppData.class);
+        doReturn(Ike3gppData.DATA_TYPE_NOTIFY_N1_MODE_INFORMATION).when(mockPayload).getDataType();
+
+        List<Ike3gppData> payloads = Arrays.asList(mockPayload);
+
+        Ike3gppExtension.Ike3gppDataListener callback =
+                mEpdgTunnelManager.new TmIke3gppCallback(apnName, 1);
+        callback.onIke3gppDataReceived(payloads);
+        mTestLooper.dispatchAll();
     }
 }
